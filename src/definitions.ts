@@ -15,6 +15,23 @@ declare module '@capacitor/cli' {
 
 /* Utils */
 
+export enum ApplicationMode {
+  STANDALONE = 'STANDALONE',
+  ECR = 'ECR',
+}
+
+export enum CVM {
+  UNKNOWN = 'UNKNOWN',
+  NONE = 'NONE',
+  OFFLINE_PIN = 'OFFLINE_PIN',
+  ONLINE_PIN = 'ONLINE_PIN',
+  SIGNATURE = 'SIGNATURE',
+  OTHER = 'OTHER',
+  PHONE_NUMBER = 'PHONE_NUMBER',
+  ID_CARD = 'ID_CARD',
+  MOBILE = 'MOBILE',
+}
+
 export interface ReceiptPrintOptions {
   skipReceiptPrint?: boolean;
   skipCustomerReceiptPrint?: boolean;
@@ -74,7 +91,7 @@ export interface SaleOptions extends ReceiptPrintOptions {
 }
 
 export interface SetApplicationModeOptions {
-  mode: string;
+  mode: ApplicationMode;
   apiKey: string;
 }
 
@@ -97,7 +114,7 @@ export interface CloseDocumentResult {
 
 export interface DeviceInfoResult {
   alias: string;
-  applicationMode: string;
+  applicationMode: ApplicationMode;
   deviceSerialNo: string;
   /** Format: yyyy-MM-dd'T'HH:mm:ss */
   lastEOD?: string;
@@ -131,18 +148,6 @@ export interface RefundResult extends CancelResult {
   actionCode: string;
 }
 
-export enum CVM {
-  UNKNOWN = 'UNKNOWN',
-  NONE = 'NONE',
-  OFFLINE_PIN = 'OFFLINE_PIN',
-  ONLINE_PIN = 'ONLINE_PIN',
-  SIGNATURE = 'SIGNATURE',
-  OTHER = 'OTHER',
-  PHONE_NUMBER = 'PHONE_NUMBER',
-  ID_CARD = 'ID_CARD',
-  MOBILE = 'MOBILE',
-}
-
 export interface SaleResult extends RefundResult {
   cvmApplied: CVM[];
 }
@@ -150,7 +155,7 @@ export interface SaleResult extends RefundResult {
 export type InstallmentResult = SaleResult;
 
 export interface SetApplicationModeResult {
-  mode: string;
+  mode: ApplicationMode;
 }
 
 /* Plugin */
