@@ -57,7 +57,7 @@ public class AshburnSmartPosPlugin extends Plugin {
 
     @PluginMethod(returnType = PluginMethod.RETURN_NONE)
     public void initialize(PluginCall call) {
-        var isDebugEnabled = call != null ? call.getBoolean("debug", false) : false;
+        var isDebugEnabled = call != null && extractBoolean(call, "debug");
         var packageName = getContext().getPackageName();
         var ecrVersion = String.format("%s-%s", packageName, BuildConfig.VERSION_NAME);
 
@@ -102,8 +102,8 @@ public class AshburnSmartPosPlugin extends Plugin {
     public void closeDocument(PluginCall call) {
         var documentNr = call.getString("documentNr");
         var operationIdsArray = call.getArray("operationIds");
-        var skipReceiptPrint = call.getBoolean("skipReceiptPrint", false);
-        var skipCustomerReceiptPrint = call.getBoolean("skipCustomerReceiptPrint", false);
+        var skipReceiptPrint = extractBoolean(call, "skipReceiptPrint");
+        var skipCustomerReceiptPrint = extractBoolean(call, "skipCustomerReceiptPrint");
         List<String> operationIds;
         try {
             operationIds = operationIdsArray.toList();
@@ -132,8 +132,8 @@ public class AshburnSmartPosPlugin extends Plugin {
         var documentNr = call.getString("documentNr");
         var installmentPaymentCount = call.getInt("installmentPaymentCount");
         var installmentProvider = call.getString("installmentProvider");
-        var skipReceiptPrint = call.getBoolean("skipReceiptPrint", false);
-        var skipCustomerReceiptPrint = call.getBoolean("skipCustomerReceiptPrint", false);
+        var skipReceiptPrint = extractBoolean(call, "skipReceiptPrint");
+        var skipCustomerReceiptPrint = extractBoolean(call, "skipCustomerReceiptPrint");
 
         var requestModel = new InstallmentRequestModel(amount, currencyCode, documentNr, installmentPaymentCount, installmentProvider, skipReceiptPrint, skipCustomerReceiptPrint);
         var request = requestFactory.getInstallmentRequest(requestModel);
@@ -187,8 +187,8 @@ public class AshburnSmartPosPlugin extends Plugin {
         var stan = call.getString("stan");
         var date = extractDate(call, "date");
         var rrn = call.getString("rrn");
-        var skipReceiptPrint = call.getBoolean("skipReceiptPrint", false);
-        var skipCustomerReceiptPrint = call.getBoolean("skipCustomerReceiptPrint", false);
+        var skipReceiptPrint = extractBoolean(call, "skipReceiptPrint");
+        var skipCustomerReceiptPrint = extractBoolean(call, "skipCustomerReceiptPrint");
 
         var requestModel = new RefundRequestModel(refundAmount, currencyCode, documentNr, stan, date, rrn, skipReceiptPrint, skipCustomerReceiptPrint);
         var request = requestFactory.getRefundRequest(requestModel);
@@ -201,8 +201,8 @@ public class AshburnSmartPosPlugin extends Plugin {
         var amount = extractLong(call, "amount");
         var currencyCode = call.getString("currencyCode");
         var documentNr = call.getString("documentNr");
-        var skipReceiptPrint = call.getBoolean("skipReceiptPrint", false);
-        var skipCustomerReceiptPrint = call.getBoolean("skipCustomerReceiptPrint", false);
+        var skipReceiptPrint = extractBoolean(call, "skipReceiptPrint");
+        var skipCustomerReceiptPrint = extractBoolean(call, "skipCustomerReceiptPrint");
 
         var requestModel = new SaleRequestModel(amount, currencyCode, documentNr, skipReceiptPrint, skipCustomerReceiptPrint);
         var request = requestFactory.getSaleRequest(requestModel);
@@ -236,8 +236,8 @@ public class AshburnSmartPosPlugin extends Plugin {
     @PluginMethod
     public void cancel(PluginCall call) {
         var operationId = call.getString("operationId");
-        var skipReceiptPrint = call.getBoolean("skipReceiptPrint", false);
-        var skipCustomerReceiptPrint = call.getBoolean("skipCustomerReceiptPrint", false);
+        var skipReceiptPrint = extractBoolean(call, "skipReceiptPrint");
+        var skipCustomerReceiptPrint = extractBoolean(call, "skipCustomerReceiptPrint");
         var partialVoidAmount = extractLong(call, "partialVoidAmount");
 
         var requestModel = new VoidRequestModel(operationId, skipReceiptPrint, skipCustomerReceiptPrint, partialVoidAmount != null ? partialVoidAmount : 0L);
@@ -494,6 +494,14 @@ public class AshburnSmartPosPlugin extends Plugin {
         }
 
         return value;
+    }
+
+    private boolean extractBoolean(PluginCall call, String name) {
+        return extractBoolean(call, name, false);
+    }
+
+    private boolean extractBoolean(PluginCall call, String name, boolean defaulValue) {
+        return Boolean.TRUE.equals(call.getBoolean(name, defaulValue));
     }
 
     private Date extractDate(PluginCall call, String name) {
