@@ -156,7 +156,7 @@ export interface SetApplicationModeResult {
 /* Plugin */
 
 export interface AshburnSmartPosPlugin {
-  initialize(): Promise<void>;
+  initialize(options: { debug?: boolean; }): Promise<void>;
   closeDay(options: CloseDayOptions): Promise<SuccessResult>;
   closeDocument(options: CloseDocumentOptions): Promise<CloseDocumentResult>;
   getDeviceInfo(): Promise<DeviceInfoResult>;

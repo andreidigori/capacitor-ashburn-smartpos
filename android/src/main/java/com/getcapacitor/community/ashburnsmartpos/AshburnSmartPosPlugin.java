@@ -40,6 +40,7 @@ import eu.ashburn.smartpos.api.model.VoidRequestModel;
 
 @CapacitorPlugin(name = "AshburnSmartPos")
 public class AshburnSmartPosPlugin extends Plugin {
+    private static final String TAG = "AshburnSmartPosPlugin";
     private static final SimpleDateFormat simpleDateFormat = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss");
 
     private EFTRequestFactory requestFactory;
@@ -56,28 +57,29 @@ public class AshburnSmartPosPlugin extends Plugin {
 
     @PluginMethod(returnType = PluginMethod.RETURN_NONE)
     public void initialize(PluginCall call) {
+        var isDebugEnabled = call != null ? call.getBoolean("debug", false) : false;
         var packageName = getContext().getPackageName();
         var ecrVersion = String.format("%s-%s", packageName, BuildConfig.VERSION_NAME);
 
         var logger = new SmartPosLogger() {
             @Override
             public void onException(@NonNull Exception e) {
-                Log.d("E", e.getMessage());
+                Log.e(TAG, "SmartPOS exception", e);
             }
 
             @Override
             public void onWarning(@NonNull String s) {
-                Log.d("W", s);
+                Log.w(TAG, s);
             }
 
             @Override
             public void onDebug(@NonNull String s) {
-                Log.d("D", s);
+                Log.d(TAG, s);
             }
 
             @Override
             public boolean isDebugEnabled() {
-                return true;
+                return isDebugEnabled;
             }
         };
         requestFactory = new EFTRequestFactory(logger, ecrVersion);
