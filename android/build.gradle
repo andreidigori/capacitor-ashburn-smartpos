@@ -51,6 +51,8 @@ repositories {
 
 dependencies {
     implementation fileTree(dir: 'libs', include: ['*.jar'])
+    // TODO: ask for debug/release .aar
+    compileOnly files('libs/eu.ashburn.smartpos.api.release.1.7.1@70790744.aar')
     implementation project(':capacitor-android')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     testImplementation "junit:junit:$junitVersion"
