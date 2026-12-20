@@ -41,16 +41,29 @@ export interface SuccessResult {
   success: true;
 }
 
+export interface Currency {
+  code: string;
+  name: string;
+  title?: string;
+}
+
+export interface FiscalItem {
+  amount: number;
+  vat?: number;
+}
+
 /* Options */
 
 export interface CloseDayOptions {
   operationId: string;
   operatorName: string;
+  skipReceiptPrint?: boolean;
 }
 
 export interface CloseDocumentOptions extends ReceiptPrintOptions {
   documentNr: string;
   operationIds: string[];
+  fiscalOperationIds?: string[];
 }
 
 export interface InstallmentOptions extends ReceiptPrintOptions {
@@ -59,6 +72,7 @@ export interface InstallmentOptions extends ReceiptPrintOptions {
   documentNr: string;
   installmentPaymentCount?: number;
   installmentProvider?: string;
+  ecrData?: string;
 }
 
 export interface PrintPlaintextOptions {
@@ -82,12 +96,15 @@ export interface RefundOptions extends ReceiptPrintOptions {
   /** Format: yyyy-MM-dd'T'HH:mm:ss */
   date?: string;
   rrn?: string;
+  ecrData?: string;
 }
 
 export interface SaleOptions extends ReceiptPrintOptions {
   amount: number;
   currencyCode: string;
   documentNr: string;
+  cashbackAmount?: number;
+  ecrData?: string;
 }
 
 export interface SetApplicationModeOptions {
@@ -106,7 +123,22 @@ export interface CancelOptions extends ReceiptPrintOptions {
   partialVoidAmount?: number;
 }
 
+export interface FiscalizeOptions {
+  documentNr: string;
+  type: string;
+  items?: FiscalItem[];
+  exciseId?: string;
+}
+
+export interface GetFiscalizeStatusOptions {
+  documentNr: string;
+}
+
 /* Results */
+
+export interface CloseDayResult {
+  receiptTextList: string[];
+}
 
 export interface CloseDocumentResult {
   receiptTextList: string[];
@@ -125,9 +157,11 @@ export interface DeviceInfoResult {
   shopName?: string;
   address?: string;
   city?: string;
+  availableOperations?: string[];
+  availableCurrencies?: Currency[];
 }
 
-export interface TransactionStatusResult {
+export interface CancelResult {
   operationId: string;
   cryptogram?: string;
   documentNr: string;
@@ -138,31 +172,65 @@ export interface TransactionStatusResult {
   stan?: string;
   cardType?: string;
   state: string;
-}
-
-export interface CancelResult extends TransactionStatusResult {
   receiptText?: string;
 }
 
 export interface RefundResult extends CancelResult {
   actionCode: string;
+  tranSourceMedia: string;
+  authCenterName: string;
+  ecrData: string;
+  text: string;
 }
 
-export interface SaleResult extends RefundResult {
+export interface InstallmentResult extends RefundResult {
   cvmApplied: CVM[];
 }
 
-export type InstallmentResult = SaleResult;
+export interface SaleResult extends InstallmentResult {
+  cardPan: string;
+  cardName: string;
+  additionalAmounts: string[];
+  dccResult: string;
+}
+
+export interface TransactionStatusResult extends InstallmentResult {
+  receiptText: string;
+  maskedPan: string;
+  cardName: string;
+  amountsAdditional: string[];
+  dccResult: string;
+}
 
 export interface SetApplicationModeResult {
   mode: ApplicationMode;
 }
 
+export interface FiscalizeResult {
+  fiscalOperationId: string;
+  amountFiscalized: number;
+  documentNr: string;
+  success: boolean;
+  text?: string;
+  receiptNr?: string;
+  operationId?: string;
+  exciseId?: string;
+  exciseTitle?: string;
+  vats?: string;
+  date?: string;
+  reportNr?: string;
+  tin?: string;
+  fiscalModuleId?: string;
+  signature?: string;
+}
+
+export type GetFiscalizeStatusResult = FiscalizeResult;
+
 /* Plugin */
 
 export interface AshburnSmartPosPlugin {
   initialize(options: { debug?: boolean; }): Promise<void>;
-  closeDay(options: CloseDayOptions): Promise<SuccessResult>;
+  closeDay(options: CloseDayOptions): Promise<CloseDayResult>;
   closeDocument(options: CloseDocumentOptions): Promise<CloseDocumentResult>;
   getDeviceInfo(): Promise<DeviceInfoResult>;
   installment(options: InstallmentOptions): Promise<InstallmentResult>;
@@ -175,4 +243,9 @@ export interface AshburnSmartPosPlugin {
   setApplicationMode(options: SetApplicationModeOptions): Promise<SetApplicationModeResult>;
   getTransactionStatus(options: GetTransactionStatusOptions): Promise<TransactionStatusResult>;
   cancel(options: CancelOptions): Promise<CancelResult>;
+  balanceInquiry(): Promise<SuccessResult>;
+  fiscalize(options: FiscalizeOptions): Promise<FiscalizeResult>;
+  getFiscalizeStatus(options: GetFiscalizeStatusOptions): Promise<GetFiscalizeStatusResult>;
+  closeFiscalReport(): Promise<SuccessResult>;
+  registerFiscalReports(): Promise<SuccessResult>;
 }

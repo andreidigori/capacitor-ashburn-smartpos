@@ -3,6 +3,7 @@ ext {
     androidxAppCompatVersion = project.hasProperty('androidxAppCompatVersion') ? rootProject.ext.androidxAppCompatVersion : '1.7.1'
     androidxJunitVersion = project.hasProperty('androidxJunitVersion') ? rootProject.ext.androidxJunitVersion : '1.3.0'
     androidxEspressoCoreVersion = project.hasProperty('androidxEspressoCoreVersion') ? rootProject.ext.androidxEspressoCoreVersion : '3.7.0'
+    ashburnSmartPosApiVersion = project.hasProperty('ashburnSmartPosApiVersion') ? rootProject.ext.ashburnSmartPosApiVersion : '1.10.2'
 }
 
 buildscript {
@@ -52,7 +53,7 @@ repositories {
 dependencies {
     implementation fileTree(dir: 'libs', include: ['*.jar'])
     // TODO: ask for debug/release .aar
-    compileOnly files('libs/eu.ashburn.smartpos.api.release.1.7.1@70790744.aar')
+    compileOnly fileTree(dir: 'libs', include: ["eu.ashburn.smartpos.api.release.$ashburnSmartPosApiVersion@*.aar"])
     implementation project(':capacitor-android')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     testImplementation "junit:junit:$junitVersion"

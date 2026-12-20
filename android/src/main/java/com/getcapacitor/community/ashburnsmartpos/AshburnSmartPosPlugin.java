@@ -17,6 +17,7 @@ import org.json.JSONException;
 
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.function.Function;
@@ -26,8 +27,11 @@ import eu.ashburn.smartpos.api.EFTRequestFactory;
 import eu.ashburn.smartpos.api.EFTResponseFactory;
 import eu.ashburn.smartpos.api.Response;
 import eu.ashburn.smartpos.api.SmartPosLogger;
+import eu.ashburn.smartpos.api.data_types.currency.TypeCurrency;
 import eu.ashburn.smartpos.api.model.CloseDayRequestModel;
 import eu.ashburn.smartpos.api.model.CloseDocumentRequestModel;
+import eu.ashburn.smartpos.api.model.FiscalizeRequestModel;
+import eu.ashburn.smartpos.api.model.GetFiscalizeStatusRequestModel;
 import eu.ashburn.smartpos.api.model.GetTransactionStatusRequestModel;
 import eu.ashburn.smartpos.api.model.InstallmentRequestModel;
 import eu.ashburn.smartpos.api.model.PrintPlaintextRequestModel;
@@ -36,6 +40,7 @@ import eu.ashburn.smartpos.api.model.PrintTotalsRequestModel;
 import eu.ashburn.smartpos.api.model.RefundRequestModel;
 import eu.ashburn.smartpos.api.model.SaleRequestModel;
 import eu.ashburn.smartpos.api.model.SetApplicationModeRequestModel;
+import eu.ashburn.smartpos.api.model.TypeFiscalItemModel;
 import eu.ashburn.smartpos.api.model.VoidRequestModel;
 
 @CapacitorPlugin(name = "AshburnSmartPos")
@@ -91,8 +96,9 @@ public class AshburnSmartPosPlugin extends Plugin {
     public void closeDay(PluginCall call) {
         var operationId = call.getString("operationId");
         var operatorName = call.getString("operatorName");
+        var skipReceiptPrint = extractBoolean(call, "skipReceiptPrint");
 
-        var requestModel = new CloseDayRequestModel(operationId, operatorName);
+        var requestModel = new CloseDayRequestModel(operationId, operatorName, skipReceiptPrint);
         var request = requestFactory.getCloseDayRequest(requestModel);
 
         startActivityForResult(call, request.intent(), "closeDayResultCallback");
@@ -104,15 +110,20 @@ public class AshburnSmartPosPlugin extends Plugin {
         var operationIdsArray = call.getArray("operationIds");
         var skipReceiptPrint = extractBoolean(call, "skipReceiptPrint");
         var skipCustomerReceiptPrint = extractBoolean(call, "skipCustomerReceiptPrint");
+        var fiscalOperationIdsArray = call.getArray("fiscalOperationIds");
         List<String> operationIds;
+        List<String> fiscalOperationIds = null;
         try {
             operationIds = operationIdsArray.toList();
+            if (fiscalOperationIdsArray != null) {
+                fiscalOperationIds = fiscalOperationIdsArray.toList();
+            }
         } catch (JSONException e) {
             call.reject(e.getMessage(), e);
             return;
         }
 
-        var requestModel = new CloseDocumentRequestModel(documentNr, operationIds, skipReceiptPrint, skipCustomerReceiptPrint);
+        var requestModel = new CloseDocumentRequestModel(documentNr, operationIds, skipReceiptPrint, skipCustomerReceiptPrint, fiscalOperationIds);
         var request = requestFactory.getCloseDocRequest(requestModel);
 
         startActivityForResult(call, request.intent(), "closeDocumentResultCallback");
@@ -134,8 +145,9 @@ public class AshburnSmartPosPlugin extends Plugin {
         var installmentProvider = call.getString("installmentProvider");
         var skipReceiptPrint = extractBoolean(call, "skipReceiptPrint");
         var skipCustomerReceiptPrint = extractBoolean(call, "skipCustomerReceiptPrint");
+        var ecrData = call.getString("ecrData");
 
-        var requestModel = new InstallmentRequestModel(amount, currencyCode, documentNr, installmentPaymentCount, installmentProvider, skipReceiptPrint, skipCustomerReceiptPrint);
+        var requestModel = new InstallmentRequestModel(amount, currencyCode, documentNr, installmentPaymentCount, installmentProvider, skipReceiptPrint, skipCustomerReceiptPrint, ecrData);
         var request = requestFactory.getInstallmentRequest(requestModel);
 
         startActivityForResult(call, request.intent(), "installmentResultCallback");
@@ -189,8 +201,9 @@ public class AshburnSmartPosPlugin extends Plugin {
         var rrn = call.getString("rrn");
         var skipReceiptPrint = extractBoolean(call, "skipReceiptPrint");
         var skipCustomerReceiptPrint = extractBoolean(call, "skipCustomerReceiptPrint");
+        var ecrData = call.getString("ecrData");
 
-        var requestModel = new RefundRequestModel(refundAmount, currencyCode, documentNr, stan, date, rrn, skipReceiptPrint, skipCustomerReceiptPrint);
+        var requestModel = new RefundRequestModel(refundAmount, currencyCode, documentNr, stan, date, rrn, skipReceiptPrint, skipCustomerReceiptPrint, ecrData);
         var request = requestFactory.getRefundRequest(requestModel);
 
         startActivityForResult(call, request.intent(), "refundResultCallback");
@@ -203,8 +216,10 @@ public class AshburnSmartPosPlugin extends Plugin {
         var documentNr = call.getString("documentNr");
         var skipReceiptPrint = extractBoolean(call, "skipReceiptPrint");
         var skipCustomerReceiptPrint = extractBoolean(call, "skipCustomerReceiptPrint");
+        var cashbackAmount = extractLong(call, "cashbackAmount");
+        var ecrData = call.getString("ecrData");
 
-        var requestModel = new SaleRequestModel(amount, currencyCode, documentNr, skipReceiptPrint, skipCustomerReceiptPrint);
+        var requestModel = new SaleRequestModel(amount, currencyCode, documentNr, skipReceiptPrint, skipCustomerReceiptPrint, cashbackAmount, ecrData);
         var request = requestFactory.getSaleRequest(requestModel);
 
         startActivityForResult(call, request.intent(), "saleResultCallback");
@@ -246,6 +261,65 @@ public class AshburnSmartPosPlugin extends Plugin {
         startActivityForResult(call, request.intent(), "cancelResultCallback");
     }
 
+    @PluginMethod
+    public void balanceInquiry(PluginCall call) {
+        var request = requestFactory.getBalanceInquiryRequest();
+
+        startActivityForResult(call, request.intent(), "balanceInquiryResultCallback");
+    }
+
+    @PluginMethod
+    public void fiscalize(PluginCall call) {
+        var documentNr = call.getString("documentNr");
+        var type = call.getString("type");
+        var itemsArray = call.getArray("items");
+        var exciseId = call.getString("exciseId");
+        ArrayList<TypeFiscalItemModel> items = null;
+        try {
+            if (itemsArray != null) {
+                items = new ArrayList<>();
+                for (var i = 0; i < itemsArray.length(); i++) {
+                    var item = itemsArray.getJSONObject(i);
+                    var amount = item.getLong("amount");
+                    Float vat = item.isNull("vat") ? null : (float) item.getDouble("vat");
+                    items.add(new TypeFiscalItemModel(amount, vat));
+                }
+            }
+        } catch (JSONException e) {
+            call.reject(e.getMessage(), e);
+            return;
+        }
+
+        var requestModel = new FiscalizeRequestModel(documentNr, type, items, exciseId);
+        var request = requestFactory.getFiscalizeRequest(requestModel);
+
+        startActivityForResult(call, request.intent(), "fiscalizeResultCallback");
+    }
+
+    @PluginMethod
+    public void getFiscalizeStatus(PluginCall call) {
+        var documentNr = call.getString("documentNr");
+
+        var requestModel = new GetFiscalizeStatusRequestModel(documentNr);
+        var request = requestFactory.getFiscalizeStatusRequest(requestModel);
+
+        startActivityForResult(call, request.intent(), "getFiscalizeStatusResultCallback");
+    }
+
+    @PluginMethod
+    public void closeFiscalReport(PluginCall call) {
+        var request = requestFactory.getCloseFiscalReportRequest();
+
+        startActivityForResult(call, request.intent(), "closeFiscalReportResultCallback");
+    }
+
+    @PluginMethod
+    public void registerFiscalReports(PluginCall call) {
+        var request = requestFactory.getRegisterFiscalReportsRequest();
+
+        startActivityForResult(call, request.intent(), "registerFiscalReportsResultCallback");
+    }
+
     //endregion
 
     //region Callbacks
@@ -257,7 +331,11 @@ public class AshburnSmartPosPlugin extends Plugin {
         }
 
         var response = EFTResponseFactory.INSTANCE.getCloseDayResponse(result.getResultCode(), result.getData());
-        handleResponse(call, response);
+        handleResponse(call, response, (model) -> {
+            var data = new JSObject();
+            data.put("receiptTextList", toJSArray(model.getReceiptTextList()));
+            return data;
+        });
     }
 
     @ActivityCallback
@@ -293,6 +371,8 @@ public class AshburnSmartPosPlugin extends Plugin {
             data.put("shopName", model.getShopName());
             data.put("address", model.getAddress());
             data.put("city", model.getCity());
+            data.put("availableOperations", toJSArray(model.getAvailableOperations()));
+            data.put("availableCurrencies", toCurrenciesJSArray(model.getAvailableCurrencies()));
             return data;
         });
     }
@@ -319,6 +399,10 @@ public class AshburnSmartPosPlugin extends Plugin {
             data.put("cvmApplied", toJSArray(model.getCVMApplied()));
             data.put("receiptText", model.getReceiptText());
             data.put("actionCode", model.getActionCode());
+            data.put("tranSourceMedia", model.getTranSourceMedia());
+            data.put("authCenterName", model.getAuthCenterName());
+            data.put("ecrData", model.getEcrData());
+            data.put("text", model.getText());
             return data;
         });
     }
@@ -384,6 +468,10 @@ public class AshburnSmartPosPlugin extends Plugin {
             data.put("state", model.getState());
             data.put("receiptText", model.getReceiptText());
             data.put("actionCode", model.getActionCode());
+            data.put("tranSourceMedia", model.getTranSourceMedia());
+            data.put("authCenterName", model.getAuthCenterName());
+            data.put("ecrData", model.getEcrData());
+            data.put("text", model.getText());
             return data;
         });
     }
@@ -410,10 +498,14 @@ public class AshburnSmartPosPlugin extends Plugin {
             data.put("cvmApplied", toJSArray(model.getCVMApplied()));
             data.put("receiptText", model.getReceiptText());
             data.put("actionCode", model.getActionCode());
-            // data.put("cardPan", model.getCardPAN());
-            // data.put("cardName", model.getCardName());
-            // data.put("amountAdditional", model.getAmountAdditional() as List);
-            // data.put("DCCStatus", model.getDCCStatus());
+            data.put("cardPan", model.getCardPan());
+            data.put("cardName", model.getCardName());
+            data.put("additionalAmounts", toJSArray(model.getAdditionalAmounts()));
+            data.put("dccResult", model.getDCCResult());
+            data.put("tranSourceMedia", model.getTranSourceMedia());
+            data.put("authCenterName", model.getAuthCenterName());
+            data.put("ecrData", model.getEcrData());
+            data.put("text", model.getText());
             return data;
         });
     }
@@ -451,6 +543,17 @@ public class AshburnSmartPosPlugin extends Plugin {
             data.put("stan", model.getSTAN());
             data.put("cardType", model.getCardType());
             data.put("state", model.getState());
+            data.put("cvmApplied", toJSArray(model.getCVMApplied()));
+            data.put("receiptText", model.getReceiptText());
+            data.put("actionCode", model.getActionCode());
+            data.put("maskedPan", model.getMaskedPAN());
+            data.put("cardName", model.getCardName());
+            data.put("amountsAdditional", toJSArray(model.getAmountsAdditional()));
+            data.put("dccResult", model.getDCCResult());
+            data.put("tranSourceMedia", model.getTranSourceMedia());
+            data.put("authCenterName", model.getAuthCenterName());
+            data.put("ecrData", model.getEcrData());
+            data.put("text", model.getText());
             return data;
         });
     }
@@ -477,6 +580,92 @@ public class AshburnSmartPosPlugin extends Plugin {
             data.put("receiptText", model.getReceiptText());
             return data;
         });
+    }
+
+    @ActivityCallback
+    private void balanceInquiryResultCallback(PluginCall call, ActivityResult result) {
+        if (call == null) {
+            return;
+        }
+
+        var response = EFTResponseFactory.INSTANCE.getBalanceInquiryResponse(result.getResultCode(), result.getData());
+        handleResponse(call, response);
+    }
+
+    @ActivityCallback
+    private void fiscalizeResultCallback(PluginCall call, ActivityResult result) {
+        if (call == null) {
+            return;
+        }
+
+        var response = EFTResponseFactory.INSTANCE.getFiscalizeResponse(result.getResultCode(), result.getData());
+        handleResponse(call, response, (model) -> {
+            var data = new JSObject();
+            data.put("fiscalOperationId", model.getFiscalOperationId());
+            data.put("amountFiscalized", model.getAmountFiscalized());
+            data.put("documentNr", model.getDocumentNr());
+            data.put("success", model.getSuccess());
+            data.put("text", model.getText());
+            data.put("receiptNr", model.getReceiptNr());
+            data.put("operationId", model.getOperationId());
+            data.put("exciseId", model.getExciseId());
+            data.put("exciseTitle", model.getExciseTitle());
+            data.put("vats", model.getVats());
+            data.put("date", model.getDate());
+            data.put("reportNr", model.getReportNr());
+            data.put("tin", model.getTin());
+            data.put("fiscalModuleId", model.getFiscalModuleId());
+            data.put("signature", model.getSignature());
+            return data;
+        });
+    }
+
+    @ActivityCallback
+    private void getFiscalizeStatusResultCallback(PluginCall call, ActivityResult result) {
+        if (call == null) {
+            return;
+        }
+
+        var response = EFTResponseFactory.INSTANCE.getFiscalizeStatusResponse(result.getResultCode(), result.getData());
+        handleResponse(call, response, (model) -> {
+            var data = new JSObject();
+            data.put("fiscalOperationId", model.getFiscalOperationId());
+            data.put("amountFiscalized", model.getAmountFiscalized());
+            data.put("documentNr", model.getDocumentNr());
+            data.put("success", model.getSuccess());
+            data.put("text", model.getText());
+            data.put("receiptNr", model.getReceiptNr());
+            data.put("operationId", model.getOperationId());
+            data.put("exciseId", model.getExciseId());
+            data.put("exciseTitle", model.getExciseTitle());
+            data.put("vats", model.getVats());
+            data.put("date", model.getDate());
+            data.put("reportNr", model.getReportNr());
+            data.put("tin", model.getTin());
+            data.put("fiscalModuleId", model.getFiscalModuleId());
+            data.put("signature", model.getSignature());
+            return data;
+        });
+    }
+
+    @ActivityCallback
+    private void closeFiscalReportResultCallback(PluginCall call, ActivityResult result) {
+        if (call == null) {
+            return;
+        }
+
+        var response = EFTResponseFactory.INSTANCE.getCloseFiscalReportResponse(result.getResultCode(), result.getData());
+        handleResponse(call, response);
+    }
+
+    @ActivityCallback
+    private void registerFiscalReportsResultCallback(PluginCall call, ActivityResult result) {
+        if (call == null) {
+            return;
+        }
+
+        var response = EFTResponseFactory.INSTANCE.getRegisterFiscalReportsResponse(result.getResultCode(), result.getData());
+        handleResponse(call, response);
     }
 
     //endregion
@@ -522,6 +711,22 @@ public class AshburnSmartPosPlugin extends Plugin {
 
     private JSArray toJSArray(List<String> list) {
         return list == null ? null : new JSArray(list);
+    }
+
+    private JSArray toCurrenciesJSArray(List<TypeCurrency> currencies) {
+        if (currencies == null) {
+            return null;
+        }
+
+        var array = new JSArray();
+        for (var currency : currencies) {
+            var item = new JSObject();
+            item.put("code", currency.getCode());
+            item.put("name", currency.getName());
+            item.put("title", currency.getTitle());
+            array.put(item);
+        }
+        return array;
     }
 
     private <T> void handleResponse(PluginCall call, Response<T> response) {
